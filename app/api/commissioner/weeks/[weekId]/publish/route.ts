@@ -1,3 +1,4 @@
+import { requiredGameCount } from '@/lib/league-rules';
 import { NextResponse } from 'next/server';
 import { requireCommissioner } from '@/lib/auth';
 import {requireLeagueCommissioner} from '@/lib/league-commissioner';
@@ -9,7 +10,7 @@ export async function POST(_req: Request, { params }: { params: Promise<{ weekId
 
     const { data: week, error: weekError } = await supabase
       .from('weeks')
-      .select('id, league_id, status')
+      .select('id, league_id, status, week_number')
       .eq('id', weekId)
       .single();
 
@@ -28,7 +29,7 @@ export async function POST(_req: Request, { params }: { params: Promise<{ weekId
     // A new week cannot be published until every earlier week is finalized.
     const { data:earlierWeeks,error:earlierError } = await supabase.from('weeks')
       .select('week_number,status').eq('league_id',week.league_id)
-      .lt('week_number', (await supabase.from('weeks').select('week_number').eq('id',week.id).single()).data?.week_number ?? 0);
+      .lt('week_number', week.week_number);
     if(earlierError)throw earlierError;
     const unfinished=(earlierWeeks??[]).filter(w=>w.status!=='COMPLETE');
     if(unfinished.length)return NextResponse.json({error:`Close Week ${unfinished[0].week_number} before publishing this week.`},{status:409});
@@ -39,7 +40,8 @@ export async function POST(_req: Request, { params }: { params: Promise<{ weekId
       .eq('week_id', week.id);
 
     if (countError) throw countError;
-    if (count !== 15) return NextResponse.json({ error: `Week must have exactly 15 games; it currently has ${count ?? 0}.` }, { status: 400 });
+    const targetGameCount = requiredGameCount(week.week_number);
+    if (count !== targetGameCount) return NextResponse.json({ error: `Week must have exactly ${targetGameCount} games; it currently has ${count ?? 0}.` }, { status: 400 });
 
     const { data, error } = await supabase
       .from('weeks')

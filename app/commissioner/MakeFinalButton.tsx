@@ -12,5 +12,5 @@ export default function MakeFinalButton({weekId,disabled}:{weekId:number;disable
   if(!res.ok){setError(j.error??'Could not make week final');return;}
   router.refresh();
  }
- return <div><button onClick={makeFinal} disabled={disabled||busy}>{busy?'Finalizing…':'Make Final'}</button>{disabled&&<div className="muted" style={{fontSize:12,marginTop:5}}>Available after all 15 games are final.</div>}{error&&<div className="error" style={{fontSize:12,marginTop:5}}>{error}</div>}</div>;
+ return <div><button onClick={makeFinal} disabled={disabled||busy}>{busy?'Finalizing…':'Make Final'}</button>{disabled&&<div className="muted" style={{fontSize:12,marginTop:5}}>Available after all scheduled games are final.</div>}{error&&<div className="error" style={{fontSize:12,marginTop:5}}>{error}</div>}</div>;
 }

@@ -14,3 +14,6 @@ export function hasUnresolvedCutTie(rows:{weekly:number;ytd:number}[],cutCount:n
  const lastCut=sorted[cutCount-1],firstSafe=sorted[cutCount];
  return lastCut.weekly===firstSafe.weekly&&lastCut.ytd===firstSafe.ytd;
 }
+export function requiredGameCount(weekNumber: number): number {
+  return weekNumber === 14 ? 10 : 15;
+}

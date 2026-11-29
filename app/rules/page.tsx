@@ -6,7 +6,7 @@ export default async function Rules(){
     <h1>League Rules</h1>
     <div className="card">
       <h2>Weekly Picks</h2>
-      <p>Pick the winner of all 15 selected games. A correct favorite is worth 1 point. A correct underdog is worth 1 point plus 0.2 times the locked point spread.</p>
+      <p>Pick the winner of every selected game. The regular slate has 15 games, and Week 14 has 10 conference championship games. A correct favorite is worth 1 point. A correct underdog is worth 1 point plus 0.2 times the locked point spread.</p>
 
       <h2>Locked Lines</h2>
       <p>The point value shown when the commissioner publishes the game is the value used for scoring, even if the betting line later changes.</p>
@@ -21,10 +21,10 @@ export default async function Rules(){
       <p>All players continue accumulating points toward the season-long total score, even after being eliminated from Survivor. The player with the highest season-long point total is the Total Score Champion.</p>
 
       <h3>Weekly Winner for Eliminated Players</h3>
-      <p>Beginning in Week 8, players who have been eliminated from Survivor continue submitting all 15 weekly picks and compete for the weekly prize based on that week's score. Eliminated players remain eligible for this weekly competition through Week 14.</p>
+      <p>Beginning in Week 8, players who have been eliminated from Survivor continue submitting a pick for every game and compete for the weekly prize based on that week's score. Eliminated players remain eligible for this weekly competition through Week 14.</p>
 
       <h2>Eliminated Players</h2>
-      <p>Elimination applies only to the Survivor competition. It does not remove a player from the league. Eliminated players continue making all 15 weekly picks, accumulating points toward the Total Score Championship, and competing for the eliminated-player weekly prize in Weeks 8–14.</p>
+      <p>Elimination applies only to the Survivor competition. It does not remove a player from the league. Eliminated players continue making a pick for every game, accumulating points toward the Total Score Championship, and competing for the eliminated-player weekly prize in Weeks 8–14.</p>
     </div>
   </main>;
 }

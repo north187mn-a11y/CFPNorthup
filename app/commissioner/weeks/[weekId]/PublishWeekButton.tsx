@@ -2,13 +2,13 @@
 
 import { useState } from 'react';
 
-export default function PublishWeekButton({ weekId, gameCount }: { weekId: string; gameCount: number }) {
+export default function PublishWeekButton({ weekId, gameCount, targetGameCount }: { weekId: string; gameCount: number; targetGameCount: number }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
 
   async function publishWeek() {
-    if (gameCount !== 15) return;
-    if (!window.confirm('Publish this week? The 15 locked spreads and point values will not be changed.')) return;
+    if (gameCount !== targetGameCount) return;
+    if (!window.confirm('Publish this week? The locked spreads and point values will not be changed.')) return;
     setBusy(true);
     setError('');
     const r = await fetch(`/api/commissioner/weeks/${weekId}/publish`, { method: 'POST' });
@@ -22,10 +22,10 @@ export default function PublishWeekButton({ weekId, gameCount }: { weekId: strin
   }
 
   return <div>
-    <button onClick={publishWeek} disabled={busy || gameCount !== 15}>
+    <button onClick={publishWeek} disabled={busy || gameCount !== targetGameCount}>
       {busy ? 'Publishing…' : 'Publish Week'}
     </button>
-    {gameCount !== 15 && <p className="muted" style={{marginTop:6}}>A week must have exactly 15 games before publishing.</p>}
+    {gameCount !== targetGameCount && <p className="muted" style={{marginTop:6}}>A week must have exactly {targetGameCount} games before publishing.</p>}
     {error && <p className="error">{error}</p>}
   </div>;
 }

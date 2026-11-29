@@ -1,3 +1,4 @@
+import { requiredGameCount } from '@/lib/league-rules';
 import Link from 'next/link';
 import { requireCommissioner } from '@/lib/auth';
 import InvitePlayerForm from './InvitePlayerForm';
@@ -14,7 +15,7 @@ export default async function Commissioner() {
   const finalReadiness = new Map((weeks ?? []).map(w => {
     const games = (allWeekGames ?? []).filter(g => g.week_id === w.id);
     const remaining = games.filter(g => g.status !== 'FINAL').length;
-    return [w.id,{ready:games.length===15 && remaining===0,gameCount:games.length,remaining}] as const;
+    return [w.id,{ready:games.length===requiredGameCount(w.week_number) && remaining===0,gameCount:games.length,remaining}] as const;
   }));
   const { data: appliedCuts } = weekIds.length ? await supabase.from('eliminations').select('week_id,player_id').in('week_id',weekIds) : {data: [] as {week_id:number,player_id:string}[]};
   const cutCountByWeek = new Map(weekIds.map(id => [id,(appliedCuts??[]).filter(e=>e.week_id===id).length]));
@@ -37,11 +38,12 @@ export default async function Commissioner() {
   const { data: weeklyScores } = currentWeek ? await supabase.from('weekly_scores').select('player_id').eq('week_id',currentWeek.id) : {data: [] as {player_id:string}[]};
   const finalizedGames = (weekGames ?? []).filter(g => g.status === 'FINAL').length;
   const missingWinners = (weekGames ?? []).filter(g => g.status === 'FINAL' && !(g.commissioner_override ? g.override_winner_team_id : g.winner_team_id));
-  const gamesReady = totalGames === 15;
+  const targetGameCount = requiredGameCount(currentWeek?.week_number ?? 0);
+  const gamesReady = totalGames === targetGameCount;
   const scoresExpected = currentWeek?.status === 'COMPLETE';
   const missingScoreRows = scoresExpected ? playerIds.filter(id => !(weeklyScores ?? []).some(s => s.player_id === id)) : [];
   const healthIssues = [
-    ...(!gamesReady ? [`Week has ${totalGames}/15 games`] : []),
+    ...(!gamesReady ? [`Week has ${totalGames}/${targetGameCount} games`] : []),
     ...missingWinners.map(g => `Game ${g.game_number} is FINAL without a recorded winner`),
     ...(missingScoreRows.length ? [`${missingScoreRows.length} player(s) have no weekly score row`] : []),
   ];
@@ -56,16 +58,16 @@ export default async function Commissioner() {
       <h2>Week {currentWeek.week_number} — Finalization Checklist</h2>
       <p className="muted">Review these checks before selecting Make Final. This checklist does not change league data.</p>
       <ul>
-        <li>{totalGames === 15 ? '✓' : '○'} Games scheduled: {totalGames}/15</li>
-        <li>{totalGames === 15 && finalizedGames === 15 ? '✓' : '○'} Games marked final: {finalizedGames}/15</li>
+        <li>{gamesReady ? '✓' : '○'} Games scheduled: {totalGames}/{targetGameCount}</li>
+        <li>{gamesReady && finalizedGames === targetGameCount ? '✓' : '○'} Games marked final: {finalizedGames}/{targetGameCount}</li>
         <li>{missingWinners.length === 0 ? '✓' : '○'} Final games with a recorded winner: {finalizedGames - missingWinners.length}/{finalizedGames}</li>
         <li>{currentWeek.status === 'COMPLETE' ? '✓' : '○'} Week status: {currentWeek.status === 'COMPLETE' ? 'Completed' : 'Not yet completed'}</li>
       </ul>
       {currentWeek.status === 'COMPLETE'
         ? <p role="status">This week is already complete. Review the scores and, when applicable, the weekly cut preview.</p>
-        : totalGames !== 15
-        ? <p role="status">Next action: configure exactly 15 games.</p>
-        : finalizedGames !== 15
+        : !gamesReady
+        ? <p role="status">Next action: configure exactly {targetGameCount} games.</p>
+        : finalizedGames !== targetGameCount
         ? <p role="status">Next action: wait for all games to finish and verify their results.</p>
         : missingWinners.length
         ? <p role="status">Next action: resolve missing winners before finalizing.</p>
@@ -76,7 +78,7 @@ export default async function Commissioner() {
       <h2>Week {currentWeek.week_number} — League Health</h2>
       <p className="muted">Read-only operational checks · {currentWeek.status}</p>
       <div className="grid grid-3">
-        <div><strong>{totalGames}/15</strong><div className="muted">Games configured</div></div>
+        <div><strong>{totalGames}/{targetGameCount}</strong><div className="muted">Games configured</div></div>
         <div><strong>{finalizedGames}/{totalGames}</strong><div className="muted">Games final</div></div>
         <div><strong>{(weeklyScores??[]).length}</strong><div className="muted">Weekly score records</div></div>
       </div>
@@ -126,7 +128,7 @@ export default async function Commissioner() {
               <strong>Week {w.week_number}</strong><span className="badge">{w.status}</span>
             </div>
             <p className="muted">{w.week_type} · {w.pick_deadline ? new Date(w.pick_deadline).toLocaleString() : 'No deadline'}</p>
-            <p className="muted">{finalReadiness.get(w.id)?.gameCount??0}/15 games · {finalReadiness.get(w.id)?.remaining??0} unfinished</p>
+            <p className="muted">{finalReadiness.get(w.id)?.gameCount??0}/{requiredGameCount(w.week_number)} games · {finalReadiness.get(w.id)?.remaining??0} unfinished</p>
             <div style={{display:'flex',flexWrap:'wrap',alignItems:'center',gap:10}}>
               <Link href={`/commissioner/weeks/${w.id}`}>Manage week</Link>
               {w.status==='COMPLETE' ? <>{w.week_number>=8 && w.week_number<=13 && ((cutCountByWeek.get(w.id)??0)>0 ? <span className="muted">Cut applied ({cutCountByWeek.get(w.id)} players)</span> : <ApplyWeeklyCutButton weekId={w.id}/>)}</> : <MakeFinalButton weekId={w.id} disabled={!finalReadiness.get(w.id)?.ready}/>}
@@ -138,7 +140,7 @@ export default async function Commissioner() {
             {weeks.map(w=><tr key={w.id}>
               <td>Week {w.week_number}</td><td>{w.week_type}</td><td><span className="badge">{w.status}</span></td>
               <td>{w.pick_deadline ? new Date(w.pick_deadline).toLocaleString() : '—'}</td>
-              <td>{w.status==='COMPLETE' ? <><span className="muted">Final</span>{w.week_number>=8 && w.week_number<=13 && ((cutCountByWeek.get(w.id)??0)>0 ? <span className="muted">Cut applied ({cutCountByWeek.get(w.id)} players)</span> : <ApplyWeeklyCutButton weekId={w.id}/>)}</> : <><MakeFinalButton weekId={w.id} disabled={!finalReadiness.get(w.id)?.ready}/>{!finalReadiness.get(w.id)?.ready && <div className="muted" style={{fontSize:12,marginTop:4}}>{finalReadiness.get(w.id)?.gameCount??0}/15 games · {finalReadiness.get(w.id)?.remaining??0} unfinished</div>}</>}</td>
+              <td>{w.status==='COMPLETE' ? <><span className="muted">Final</span>{w.week_number>=8 && w.week_number<=13 && ((cutCountByWeek.get(w.id)??0)>0 ? <span className="muted">Cut applied ({cutCountByWeek.get(w.id)} players)</span> : <ApplyWeeklyCutButton weekId={w.id}/>)}</> : <><MakeFinalButton weekId={w.id} disabled={!finalReadiness.get(w.id)?.ready}/>{!finalReadiness.get(w.id)?.ready && <div className="muted" style={{fontSize:12,marginTop:4}}>{finalReadiness.get(w.id)?.gameCount??0}/{requiredGameCount(w.week_number)} games · {finalReadiness.get(w.id)?.remaining??0} unfinished</div>}</>}</td>
               <td><Link href={`/commissioner/weeks/${w.id}`}>Manage</Link></td>
             </tr>)}
           </tbody></table>
