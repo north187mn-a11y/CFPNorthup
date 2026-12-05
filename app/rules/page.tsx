@@ -15,7 +15,7 @@ export default async function Rules(){
       <p>The league has three separate competitions: Survivor, Total Score, and the weekly competition for eliminated players.</p>
 
       <h3>Survivor Champion</h3>
-      <p>After Week 7, the field is cut in half based on YTD score. In Weeks 8–11, two players are eliminated each week based on weekly score, with YTD score as the tiebreaker. In Weeks 12–13, one player is eliminated each week. Four players advance to the finals. The four finalists make picks on the conference championship games and Army–Navy to determine the Survivor Champion.</p>
+      <p>After Week 7, the field is cut in half based on YTD score. In Weeks 8–11, two players are eliminated each week based on weekly score, with YTD score as the tiebreaker. In Weeks 12–13, one player is eliminated each week. Four players advance to the finals. The four finalists’ scores from the ten Week 14 conference championship games determine the Survivor Champion.</p>
 
       <h3>Total Score Champion</h3>
       <p>All players continue accumulating points toward the season-long total score, even after being eliminated from Survivor. The player with the highest season-long point total is the Total Score Champion.</p>
