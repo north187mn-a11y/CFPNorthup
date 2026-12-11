@@ -1,13 +1,19 @@
 import Link from 'next/link';
+import { redirect } from 'next/navigation';
 import { requireUser } from '@/lib/auth';
 
 export default async function Home() {
   const { supabase, user } = await requireUser();
   const { data: profile } = await supabase.from('profiles').select('full_name, role').eq('id', user.id).single();
+  const {data:membership}=await supabase.from('league_members').select('league_id').eq('user_id',user.id).limit(1).maybeSingle();
+  const {data:entrant}=await supabase.from('bowl_entrants').select('player_id').eq('player_id',user.id).limit(1).maybeSingle();
+  if(!membership&&entrant)redirect('/bowls');
   return <main className="container">
     <h1>Welcome{profile?.full_name ? `, ${profile.full_name}` : ''}</h1>
     <p className="muted">College Football Survivor — 2026 season.</p>
     <div className="grid grid-2" style={{marginTop:20}}>
+      <Link href="/bowls" className="card link-card"><h2>2026–27 Bowl Challenge</h2><p className="muted">Make picks, see live results and standings.</p></Link>
+      <Link href="/archive" className="card link-card"><h2>2026 Survivor Archive</h2><p className="muted">Final results, weekly scores and picks.</p></Link>
       <Link href={profile?.role === 'COMMISSIONER' ? '/commissioner' : '/dashboard'} className="card link-card">
         <h2>{profile?.role === 'COMMISSIONER' ? 'Commissioner Dashboard' : 'Player Dashboard'}</h2>
         <p className="muted">Open your league dashboard.</p>

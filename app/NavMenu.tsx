@@ -17,7 +17,9 @@ export default function NavMenu(){
  return <><div className="menu-wrap" ref={ref}>
   <button type="button" className="menu-button" aria-expanded={open} aria-label="Open navigation menu" onClick={()=>setOpen(v=>!v)}>Menu <span aria-hidden="true">☰</span></button>
   {open&&<div className="menu-dropdown" onClick={()=>setOpen(false)}>
-   <Link href="/dashboard">This Week</Link>
+   <Link href="/bowls">Bowl Challenge</Link>
+   <Link href="/archive">2026 Season Archive</Link>
+   <Link href="/dashboard">Survivor Picks</Link>
    <Link href="/standings">Standings</Link>
    <Link href="/scoreboard">Live Scoreboard</Link>
    <Link href="/weeks">Previous Weeks</Link>
