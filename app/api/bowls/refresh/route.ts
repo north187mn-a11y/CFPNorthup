@@ -7,7 +7,7 @@ export async function POST(){
  const {data:entry}=await supabase.from('bowl_entrants').select('league_id,season').eq('player_id',user.id).eq('season',2026).maybeSingle();
  if(!entry)return NextResponse.json({error:'Not authorized'},{status:403});
  const admin=supabaseAdmin();
- const {data:games,error}=await admin.from('bowl_games').select('*').eq('league_id',entry.league_id).eq('season',2026).in('round_number',[1,2]);
+ const {data:games,error}=await admin.from('bowl_games').select('*').eq('league_id',entry.league_id).eq('season',2026).in('round_number',[1,2,3]).lt('kickoff_at','2027-01-03T05:00:00Z');
  if(error||!games)throw new Error('Schedule unavailable');
  const r=await fetch('https://site.api.espn.com/apis/site/v2/sports/football/college-football/scoreboard?dates=2026&seasontype=3&week=1&groups=80&limit=100',{cache:'no-store',signal:AbortSignal.timeout(10000)});
  if(!r.ok)throw new Error('ESPN unavailable');
