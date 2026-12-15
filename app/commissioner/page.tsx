@@ -1,14 +1,52 @@
 import { requiredGameCount } from '@/lib/league-rules';
 import Link from 'next/link';
+import {supabaseAdmin} from '@/lib/supabase';
+import Refresh from '../bowls/Refresh';
 import { requireCommissioner } from '@/lib/auth';
 import InvitePlayerForm from './InvitePlayerForm';
 import MakeFinalButton from './MakeFinalButton';
 import ApplyWeeklyCutButton from './ApplyWeeklyCutButton';
 
-export default async function Commissioner() {
+export default async function Commissioner({searchParams}:{searchParams:Promise<{view?:string}>}) {
+  const {view}=await searchParams;
   const { supabase, profile } = await requireCommissioner();
   const { data: league } = await supabase.from('leagues').select('id,name,season,commissioner_id').order('season',{ascending:false}).limit(1).single();
   if (!league) return <main className="container"><h1>No league found</h1><p className="muted">Your commissioner profile exists, but no league is attached.</p></main>;
+  const {data: archive} = await supabase.from('season_archives').select('season').eq('league_id',league.id).eq('season',league.season).maybeSingle();
+  const admin = supabaseAdmin();
+  const {data: bowlGames,error: bowlError} = await admin.from('bowl_games').select('*').eq('league_id',league.id).eq('season',league.season).in('round_number',[1,2,3]).lt('kickoff_at','2027-01-03T05:00:00Z').order('kickoff_at');
+  if (view !== 'survivor' && (archive || bowlGames?.length || bowlError)) {
+    const games = bowlGames ?? [];
+    const {data: entrants,error: entrantError} = await admin.from('bowl_entrants').select('player_id,display_name').eq('league_id',league.id).eq('season',league.season);
+    const {data: invite} = await admin.from('bowl_join_links').select('token,enabled').eq('league_id',league.id).eq('season',league.season).maybeSingle();
+    const picks: {event_id:string,player_id:string}[] = [];
+    let pickError = false;
+    if(games.length) for(let start=0;;start+=1000){
+      const {data,error}=await admin.from('bowl_picks').select('event_id,player_id').in('event_id',games.map(g=>g.event_id)).order('event_id').order('player_id').range(start,start+999);
+      if(error){pickError=true;break;} picks.push(...(data??[]));if(!data||data.length<1000)break;
+    }
+    const now=Date.now();
+    const fmt=(d:string)=>new Date(d).toLocaleString('en-US',{timeZone:'America/New_York',month:'short',day:'numeric',hour:'numeric',minute:'2-digit',timeZoneName:'short'});
+    return <main className="container"><h1>Commissioner Dashboard — Bowl Challenge</h1><p className="muted">2026–27 postseason · No eliminations</p>
+      <p><Link href="/bowls">Bowl picks and leaderboard</Link> · <Link href="/archive">2026 season archive</Link> · <Link href="/commissioner?view=survivor">Regular-season administration</Link></p>
+      {invite?.enabled && <p><Link href={'/bowls/join?code='+invite.token}>Quick-add invitation link</Link></p>}
+      <div className="grid grid-3"><div className="card">Entrants: {entrantError?'Unavailable':entrants?.length??0}</div><div className="card">Games: {bowlError?'Unavailable':games.length}</div><div className="card">Final: {games.filter(g=>g.status==='FINAL').length}</div></div>
+      <div className="card"><h2>Score updates</h2><Refresh active={false}/><p className="muted">Round deadlines lock picks automatically; results determine points. No survivor cuts apply.</p></div>
+      {(bowlError||entrantError||pickError)&&<p role="alert">Some bowl data could not load. Submission counts may be incomplete.</p>}
+      {[1,2,3].map(round=>{
+        const rg=games.filter(g=>g.round_number===round);
+        if(!rg.length)return null;
+        const eligible=rg.filter(g=>g.ready&&g.status!=='CANCELED');
+        const rows=(entrants??[]).map(e=>({...e,count:eligible.filter(g=>picks.some(p=>p.event_id===g.event_id&&p.player_id===e.player_id)).length})).sort((a,b)=>a.count-b.count||a.display_name.localeCompare(b.display_name));
+        const complete=rg.every(g=>g.status==='FINAL'||g.status==='CANCELED');
+        const open=rg.some(g=>g.ready&&g.status==='SCHEDULED'&&now<new Date(g.pick_deadline).getTime());
+        return <section className="card" key={round} style={{marginTop:16,overflowX:'auto'}}><h2>Round {round} — {complete?'Complete':open?'Open':rg.some(g=>!g.ready&&now<new Date(g.pick_deadline).getTime())?'Awaiting matchups':'Locked'}</h2>
+        <p>Deadline: {fmt(rg[0].pick_deadline)} · {rg.length} games · {eligible.length} available matchups</p>
+        {!pickError&&!entrantError&&<><p>Completed: {rows.filter(r=>eligible.length>0&&r.count===eligible.length).length}/{rows.length}</p><details open={open}><summary>Participant submission status</summary><table><thead><tr><th>Player</th><th>Picks saved</th></tr></thead><tbody>{rows.map(r=><tr key={r.player_id}><td>{r.display_name}</td><td>{r.count}/{eligible.length}</td></tr>)}</tbody></table></details></>}
+        <details><summary>Games, locked spreads and results</summary><table><thead><tr><th>Bowl</th><th>Matchup</th><th>Favorite / spread</th><th>Status / score</th></tr></thead><tbody>{rg.map(g=><tr key={g.event_id}><td>{g.bowl_name}<div className="muted">{fmt(g.kickoff_at)}</div></td><td>{g.away_team} vs {g.home_team}</td><td>{g.ready?(g.favorite_team_id===g.away_team_id?g.away_team:g.home_team)+' −'+g.spread:'Pending'}</td><td>{g.status} {g.away_score!=null&&g.home_score!=null?g.away_score+'–'+g.home_score:''}</td></tr>)}</tbody></table></details></section>;
+      })}
+    </main>;
+  }
   const { data: weeks } = await supabase.from('weeks').select('id,week_number,week_type,status,pick_deadline').eq('league_id', league.id).order('week_number');
   const weekIds = (weeks ?? []).map(w => w.id);
   const { data: allWeekGames } = weekIds.length ? await supabase.from('games').select('week_id,status').in('week_id',weekIds) : {data: [] as {week_id:number,status:string}[]};
@@ -48,7 +86,7 @@ export default async function Commissioner() {
     ...(missingScoreRows.length ? [`${missingScoreRows.length} player(s) have no weekly score row`] : []),
   ];
   return <main className="container">
-    <div className="page-head"><div><h1>Commissioner Dashboard</h1><p className="muted">{league.name} · {league.season}</p></div><Link href="/commissioner/weeks/new"><button>+ New Week</button></Link></div>
+    <div className="page-head"><div><h1>Regular-season Commissioner Dashboard</h1><Link href="/commissioner">Return to Bowl Challenge</Link><p className="muted">{league.name} · {league.season}</p></div><Link href="/commissioner/weeks/new"><button>+ New Week</button></Link></div>
     <div className="grid grid-3" style={{marginTop:20}}>
       <div className="card"><div className="muted">Survivor Players Remaining</div><div className="stat">{playerCount ?? 0}</div></div>
       <div className="card"><div className="muted">Weeks Created</div><div className="stat">{weeks?.length ?? 0}</div></div>
