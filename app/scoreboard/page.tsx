@@ -1,10 +1,22 @@
 import {requireUser} from '@/lib/auth';
 import LiveRefresh from './LiveRefresh';
 import GameDetails from './GameDetails';
+import BowlScoreboard from './BowlScoreboard';
+import Link from 'next/link';
 
-export default async function Scoreboard(){
+export default async function Scoreboard({searchParams}:{searchParams:Promise<{view?:string}>}){
  const {supabase,user}=await requireUser();
+ const {view}=await searchParams;
+ if(view!=='survivor'){
+  const {data:entry,error}=await supabase.from('bowl_entrants').select('league_id,season').eq('player_id',user.id).eq('season',2026).maybeSingle();
+  if(entry)return <BowlScoreboard supabase={supabase} userId={user.id} leagueId={entry.league_id} season={entry.season}/>;
+  if(error)return <main className="container"><h1>Bowl Scoreboard</h1><p role="alert">Unable to load Bowl Challenge membership. Please try again.</p></main>;
+ }
  const {data:m}=await supabase.from('league_members').select('league_id').eq('user_id',user.id).limit(1).single();
+ if(m&&view!=='survivor'){
+  const {data:archive}=await supabase.from('season_archives').select('season').eq('league_id',m.league_id).eq('season',2026).maybeSingle();
+  if(archive)return <main className="container"><h1>Bowl Scoreboard</h1><p>Use the Bowl Challenge invitation from the commissioner to join and see your scores.</p><p><Link href="/bowls">Bowl Challenge</Link> · <Link href="/archive">Regular-season archive</Link></p></main>;
+ }
  if(!m)return <main className="container"><h1>Live Scoreboard</h1><p className="muted">You are not attached to a league.</p></main>;
  const {data:week}=await supabase.from('weeks').select('id,week_number').eq('league_id',m.league_id).in('status',['OPEN','LOCKED','SCORING','COMPLETE']).order('week_number',{ascending:false}).limit(1).single();
  if(!week)return <main className="container"><h1>Live Scoreboard</h1><p className="muted">No published week yet.</p></main>;
@@ -38,7 +50,7 @@ export default async function Scoreboard(){
  },wtdEarned);
  const ytd=priorYtd+wtdEarned;
  const last=(games??[]).map((g:any)=>g.last_synced_at).filter(Boolean).sort().pop();
- return <main className="container"><LiveRefresh weekId={week.id}/><div className="page-head"><div><h1>Week {week.week_number} Scoreboard</h1><p className="muted">League games only · checks ESPN about every 15 seconds{last?` · Last updated ${new Date(last).toLocaleTimeString('en-US',{timeZone:'America/New_York',hour:'numeric',minute:'2-digit',second:'2-digit',timeZoneName:'short'})}`:''}</p></div></div>
+ return <main className="container"><LiveRefresh contest="survivor" weekId={week.id}/><div className="page-head"><div><h1>Week {week.week_number} Scoreboard</h1><p className="muted">League games only · checks ESPN about every 15 seconds{last?` · Last updated ${new Date(last).toLocaleTimeString('en-US',{timeZone:'America/New_York',hour:'numeric',minute:'2-digit',second:'2-digit',timeZoneName:'short'})}`:''}</p></div></div>
  <div className="grid scoreboard-summary" style={{marginTop:16}}>
   <div className="card" style={{textAlign:'center'}}><div className="muted">YTD Total</div><div style={{fontSize:'2rem',fontWeight:700}}>{ytd.toFixed(1)}</div><div className="muted">points through now</div></div>
   <div className="card" style={{textAlign:'center'}}><div className="muted">WTD Total</div><div style={{fontSize:'2rem',fontWeight:700}}>{wtdEarned.toFixed(1)}</div><div className="muted">earned this week</div></div>
@@ -72,3 +84,4 @@ export default async function Scoreboard(){
   </article>;
  })}</div></main>;
 }
+

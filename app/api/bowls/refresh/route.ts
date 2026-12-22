@@ -26,9 +26,12 @@ export async function POST(){
     Object.assign(update,{away_team:a.team.displayName,away_team_id:String(a.team.id),home_team:h.team.displayName,home_team_id:String(h.team.id),favorite_team_id:String(fav.team.id),spread:Math.abs(odds.spread),ready:true});
    }
   }
-  let q=admin.from('bowl_games').update(update).eq('event_id',g.event_id).neq('status','FINAL');if(update.ready)q=q.eq('ready',false);
+  // Keep frequent live refreshes read-only when ESPN has not changed anything.
+  if(Object.entries(update).every(([key,value])=>g[key]===value))continue;
+  let q=admin.from('bowl_games').update(update).eq('league_id',entry.league_id).eq('season',entry.season).eq('event_id',g.event_id).neq('status','FINAL').neq('status','CANCELED');if(update.ready)q=q.eq('ready',false);
   const {error}=await q;if(error)throw error;
  }
  return NextResponse.json({ok:true});
  }catch(e){return NextResponse.json({error:'Could not refresh bowl scores'},{status:500})}
 }
+
