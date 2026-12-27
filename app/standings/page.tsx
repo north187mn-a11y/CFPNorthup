@@ -3,10 +3,70 @@ import {requireUser} from '@/lib/auth';
 import {supabaseAdmin} from '@/lib/supabase';
 import LiveRefresh from '@/app/scoreboard/LiveRefresh';
 
-export default async function Standings({searchParams}:{searchParams:Promise<{projected?:string}>}){
+import Link from 'next/link';
+import {bowlScoreboardTotals,type BowlGame} from '@/lib/bowl-scoreboard';
+
+type ServerClient=Awaited<ReturnType<typeof requireUser>>['supabase'];
+
+async function BowlStandings({supabase,userId,leagueId,season}:{supabase:ServerClient;userId:string;leagueId:string|number;season:number}){
+ const {data,error}=await supabase.from('bowl_games').select('event_id,bowl_name,round_number,kickoff_at,pick_deadline,away_team,home_team,away_team_id,home_team_id,favorite_team_id,spread,ready,status,away_score,home_score,winner_team_id').eq('league_id',leagueId).eq('season',season).in('round_number',[1,2,3]).lt('kickoff_at','2027-01-03T05:00:00Z').order('kickoff_at');
+ const games:BowlGame[]=data??[];
+ // Scores use the same locked point values as the bowl scoreboard.
+ // Only finalized games are needed; never query unrevealed upcoming picks.
+ const finals=games.filter(g=>g.status==='FINAL'&&g.ready&&g.winner_team_id);
+ const admin=supabaseAdmin();
+ const {data:entrants,error:entrantError}=await admin.from('bowl_entrants').select('player_id,display_name').eq('league_id',leagueId).eq('season',season).order('player_id');
+ const picks=new Map<string,Map<string,string>>();
+ let pickError=false;
+ if(!error&&!entrantError&&finals.length){
+  for(let start=0;;start+=1000){
+   const {data:page,error:e}=await supabase.from('bowl_picks').select('event_id,player_id,selected_team_id').in('event_id',finals.map(g=>g.event_id)).order('event_id').order('player_id').range(start,start+999);
+   if(e||!page){pickError=true;break;}
+   for(const p of page){
+    if(!picks.has(p.player_id))picks.set(p.player_id,new Map());
+    picks.get(p.player_id)!.set(String(p.event_id),String(p.selected_team_id));
+   }
+   if(page.length<1000)break;
+  }
+ }
+ const rounds=[1,2,3];
+ const rows=(entrants??[]).map(e=>{
+  const own=picks.get(e.player_id)??new Map<string,string>();
+  const scores=rounds.map(round=>bowlScoreboardTotals(finals.filter(g=>g.round_number===round),own).earned);
+  return {...e,scores,total:scores.reduce((sum,points)=>sum+points,0)};
+ }).sort((a,b)=>Math.abs(b.total-a.total)>0.00001?b.total-a.total:a.display_name.localeCompare(b.display_name));
+ const unavailable=!!error||!data||!!entrantError||!entrants||pickError;
+ return <main className="container">
+  <h1>2026–27 Bowl Standings</h1>
+  <p className="muted">Overall points from completed bowl games · No eliminations</p>
+  <p><Link href="/bowls">Bowl picks</Link> · <Link href="/scoreboard">Bowl scoreboard</Link> · <Link href="/archive">Regular-season archive</Link></p>
+  {games.some(g=>g.status!=='FINAL'&&g.status!=='CANCELED')&&<LiveRefresh contest="bowls"/>}
+  {unavailable?<p role="alert">Bowl standings could not be loaded. Please refresh to try again.</p>:
+   <div className="card" style={{overflowX:'auto'}}>
+    <h2>Overall Standings</h2>
+    <p className="muted">{finals.length} of {games.length} bowls scored. Equal totals share the same rank.</p>
+    {!games.length?<p className="muted">No bowl games are scheduled yet.</p>:!rows.length?<p className="muted">No bowl entrants yet.</p>:
+     <table><thead><tr><th>Rank</th><th>Player</th><th>Total</th>{rounds.map(round=><th key={round}>R{round}</th>)}</tr></thead>
+      <tbody>{rows.map(r=><tr key={r.player_id}><td>{1+rows.filter(other=>other.total>r.total+0.00001).length}</td><td style={{whiteSpace:'nowrap'}}>{r.display_name}{r.player_id===userId?' (you)':''}</td><td><strong>{r.total.toFixed(1)}</strong></td>{r.scores.map((points,i)=><td key={i}>{points.toFixed(1)}</td>)}</tr>)}</tbody>
+     </table>}
+   </div>}
+ </main>;
+}
+
+export default async function Standings({searchParams}:{searchParams:Promise<{projected?:string;view?:string}>}){
  const params=await searchParams;
  const {supabase,user}=await requireUser();
+ if(params.view!=='survivor'){
+  const {data:entry,error}=await supabase.from('bowl_entrants').select('league_id,season').eq('player_id',user.id).eq('season',2026).maybeSingle();
+  if(entry)return <BowlStandings supabase={supabase} userId={user.id} leagueId={entry.league_id} season={entry.season}/>;
+  if(error)return <main className="container"><h1>Bowl Standings</h1><p role="alert">Unable to load Bowl Challenge membership. Please try again.</p></main>;
+ }
  const {data:m}=await supabase.from('league_members').select('league_id').eq('user_id',user.id).limit(1).single();
+ if(params.view!=='survivor'){
+  const {data:archive,error}=m?await supabase.from('season_archives').select('season').eq('league_id',m.league_id).eq('season',2026).maybeSingle():{data:null,error:null};
+  if(error)return <main className="container"><h1>Bowl Standings</h1><p role="alert">Unable to load season information. Please try again.</p></main>;
+  if(archive||!m)return <main className="container"><h1>Bowl Standings</h1><p>Use the Bowl Challenge invitation from the commissioner to join and see the standings.</p><p><Link href="/bowls">Bowl Challenge</Link> · <Link href="/archive">Regular-season archive</Link></p></main>;
+ }
  if(!m)return <main className="container"><h1>Standings</h1><p className="muted">You are not attached to a league.</p></main>;
 
  const {data:weeks}=await supabase.from('weeks').select('id,week_number,status,pick_deadline').eq('league_id',m.league_id).order('week_number');
@@ -131,6 +191,7 @@ export default async function Standings({searchParams}:{searchParams:Promise<{pr
  {projectionAvailable&&rankingWeek&&rankingWeek.status!=='COMPLETE'&&<LiveRefresh weekId={rankingWeek.id}/>}
  {projectionAvailable&&rankingWeek&&rankingWeek.status!=='COMPLETE'&&<div className="card" style={{marginBottom:16}}>
   <form action="/standings" method="get">
+   <input type="hidden" name="view" value="survivor"/>
    <button type="submit" role="switch" aria-checked={projected} name="projected" value={projected?'0':'1'} aria-describedby="projection-note">
     Show projected standings: {projected?'ON':'OFF'}
    </button>
